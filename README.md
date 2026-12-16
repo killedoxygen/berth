@@ -76,15 +76,41 @@ ID        STATE    FOR  MEM  CPU  KIND     NAME
   17264918 waits: gpu: needs 1, 0 of 1 free
 ```
 
+## Virtual machines and SSH hosts
+
+The optional [VM and SSH guide](docs/vm.md) covers one-time setup, building and
+replicating Windows and Linux images, reservations, snapshots, desktop control,
+automatic placement and recovery. Each daemon still schedules one host. The
+client uses SSH to reach other registered hosts.
+
+```sh
+berth vm doctor                               # Linux x86_64 VM host
+berth vm setup --install                      # once if dependencies are missing
+berth vm image import desk@1 /path/to/installed.qcow2 --os linux
+berth vm create demo --image desk@1
+berth vm status demo                          # wait for running state
+berth vm gui demo shot                        # JSON with private PNG path
+berth vm stop demo
+```
+
+VM commands use the system Python libvirt and Pillow packages. SSH clients need
+Python 3.10+ and OpenSSH. The ordinary queue needs neither.
+
 ## For AI agents
+
+`berth setup` installs bundled skills under `~/.agents/skills` by default.
+Run `berth skills list` to discover them and `berth skills show create-vm` for
+a walkthrough. `berth skills install` updates managed files while preserving
+local edits. Skip with `berth setup --no-skills`.
 
 Coding agents are berth's main users: many of them, each convinced it owns the
 machine. berth gives them:
 
 - **An MCP server**: `berth mcp`. Tools: `berth_run` (run and wait, returns
   exit code, output tail, and why it waited), `berth_submit`, `berth_wait`,
-  `berth_status`, `berth_logs`, `berth_cancel`. Jobs are cancelled when the
-  agent's session ends.
+  `berth_status`, `berth_logs`, `berth_cancel`. Run and submit jobs are session-bound
+  unless kept. VM tools return structured state and native PNG screenshots.
+  Guest boot jobs persist until shutdown.
 
   ```sh
   claude mcp add berth -- berth mcp          # Claude Code

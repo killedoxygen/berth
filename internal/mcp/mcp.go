@@ -79,7 +79,7 @@ func tools() []tool {
 	for k, v := range jobProps {
 		run[k] = v
 	}
-	return []tool{
+	return append([]tool{
 		{Name: "berth_run", Description: "Run a command as a resource-limited job on this host and wait for it. Returns exit code, the end of its output, and, if it had to wait, why. Use it for builds, tests, containers and anything heavy, instead of running them directly.",
 			InputSchema: obj(run)},
 		{Name: "berth_submit", Description: "Queue a command as a background job and return its id at once. Follow it with berth_wait or berth_logs.", InputSchema: obj(jobProps)},
@@ -91,7 +91,7 @@ func tools() []tool {
 			InputSchema: obj(map[string]any{"id": str("Job id."), "tail": str("Bytes from the end, e.g. \"16K\" (default 16K)."), "offset": num("Read from this byte offset instead (paging: pass the returned next_offset).")}, "id")},
 		{Name: "berth_cancel", Description: "Cancel a job (queued or running).",
 			InputSchema: obj(map[string]any{"id": str("Job id."), "reason": str("Why, recorded on the job.")}, "id")},
-	}
+	}, vmTools()...)
 }
 
 // Serve runs the protocol on in/out until in closes.
@@ -144,7 +144,16 @@ func dispatch(req rpcRequest, version string) *rpcResponse {
 			return resp
 		}
 		text, data, err := call(p.Name, p.Arguments)
-		result := map[string]any{"content": []map[string]any{{"type": "text", "text": text}}}
+		content := []map[string]any{{"type": "text", "text": text}}
+		if m, ok := data.(map[string]any); ok && (strings.HasPrefix(p.Name, "berth_vm_") || p.Name == "berth_host") {
+			if png, ok := m["png_base64"].(string); ok {
+				delete(m, "png_base64")
+				content = append(content, map[string]any{"type": "image", "mimeType": "image/png", "data": png})
+			}
+			encoded, _ := json.Marshal(m)
+			content[0]["text"] = string(encoded)
+		}
+		result := map[string]any{"content": content}
 		if data != nil {
 			result["structuredContent"] = data
 		}
@@ -173,7 +182,10 @@ out of memory or disk. Prefer berth_run over running heavy commands directly.
 - Use "after" to order dependent jobs (e.g. init before add), "group" for jobs
   that must not overlap (same repository, same device), "key" to make retries
   idempotent, and "queue_timeout" when a late start is useless.
-- Jobs are cancelled when this session ends unless "keep" is set.`
+- Jobs submitted with berth_run or berth_submit are cancelled on disconnect
+  unless "keep" is set. VM disks and boot jobs persist across MCP sessions.
+- Check berth_vm_doctor once per host, then use berth_vm_status and berth_vm_gui.
+  Inspect the PNG after each action. Run berth skills list for installed guidance.`
 
 type args struct {
 	Command      string   `json:"command"`
@@ -243,6 +255,11 @@ func waitFor(a *args) time.Duration {
 }
 
 func call(name string, raw json.RawMessage) (string, any, error) {
+	for _, t := range vmTools() {
+		if name == t.Name {
+			return vmCall(t, raw)
+		}
+	}
 	var a args
 	if len(raw) > 0 {
 		if err := json.Unmarshal(raw, &a); err != nil {

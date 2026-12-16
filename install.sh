@@ -87,6 +87,10 @@ say "installed $dir/berth ($("$dir/berth" version))"
 if [ "$setup" = 1 ]; then
 	if [ "$system" = 1 ]; then
 		$sudo "$dir/berth" setup --system
+		# Older pinned releases predate the embedded skill bundle.
+		if "$dir/berth" skills --help >/dev/null 2>&1; then
+			"$dir/berth" skills install
+		fi
 	else
 		"$dir/berth" setup
 	fi

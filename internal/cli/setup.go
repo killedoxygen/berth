@@ -18,11 +18,13 @@ import (
 	"github.com/killedoxygen/berth/internal/config"
 	"github.com/killedoxygen/berth/internal/probe"
 	"github.com/killedoxygen/berth/internal/shim"
+	"github.com/killedoxygen/berth/internal/skills"
 	"github.com/killedoxygen/berth/internal/units"
 )
 
 // installed records what setup created, so uninstall removes exactly that.
 type installed struct {
+	Skills  bool     `json:"skills,omitempty"`
 	Mode    string   `json:"mode"`
 	Binary  string   `json:"binary"`
 	Files   []string `json:"files"`    // created by setup; removed by uninstall
@@ -97,8 +99,9 @@ func (s *setupCtx) run(name string, args ...string) error {
 func recordPath(paths config.Paths) string { return filepath.Join(paths.State, "installed.json") }
 
 func cmdSetup(args []string) int {
-	fs := newFlags("setup", "[--system] [--no-shims] [--no-path] [--no-service] [--dry-run]")
+	fs := newFlags("setup", "[--system] [--no-skills] [--no-shims] [--no-path] [--no-service] [--dry-run]")
 	system := fs.Bool("system", false, "install a system-wide daemon (root) instead of a per-user one")
+	noSkills := fs.Bool("no-skills", false, "skip agent skills (~/.agents/skills, or /etc/skel for --system)")
 	noShims := fs.Bool("no-shims", false, "do not route cargo/make/docker/git... through the queue")
 	noPath := fs.Bool("no-path", false, "do not put the shims on PATH (shell rc files and user services)")
 	noService := fs.Bool("no-service", false, "do not install or start a background service")
@@ -136,6 +139,19 @@ func cmdSetup(args []string) int {
 	}
 	fmt.Printf(", backend %s\n", s.cfg.Backend.Kind)
 	steps := []func() error{s.binary(*binDir), s.config, s.service(*noService), s.shims(*noShims), s.path(*noPath || *noShims)}
+	if !*noSkills {
+		steps = append(steps, func() error {
+			root, err := skills.Root(s.system)
+			if err != nil {
+				return err
+			}
+			if err := skills.Apply(root, nil, false, s.dry, s.did); err != nil {
+				return err
+			}
+			s.rec.Skills = true
+			return nil
+		})
+	}
 	for _, step := range steps {
 		if err := step(); err != nil {
 			return fail(err)
@@ -169,6 +185,7 @@ Ready. Pool: %s memory, %g CPUs; default job %s / %g CPUs.
   berth status                  capacity and jobs
   berth run -- cargo build      run anything heavy through the queue
   berth doctor                  check everything
+  berth skills list             see bundled agent skills
   berth agents >> AGENTS.md     teach coding agents to use it
   claude mcp add berth -- %s mcp    (or any MCP host: command "%s mcp")
 `, units.FormatBytes(int64(s.cfg.Pool.Memory)), s.cfg.Pool.CPUs, units.FormatBytes(int64(s.cfg.Defaults.Memory)), s.cfg.Defaults.CPUs, s.rec.Binary, s.rec.Binary)
@@ -539,6 +556,15 @@ func cmdUninstall(args []string) int {
 		_ = exec.Command("launchctl", "bootout", "gui/"+strconv.Itoa(os.Getuid())+"/"+launchdLabel).Run()
 	case rec.Service != "":
 		_ = exec.Command("systemctl", append(ctl, "disable", "--now", rec.Service)...).Run()
+	}
+	if rec.Skills {
+		root, err := skills.Root(*system)
+		if err != nil {
+			return fail(err)
+		}
+		if err := skills.Apply(root, nil, true, false, func(f string, a ...any) { fmt.Printf("  "+f+"\n", a...) }); err != nil {
+			return fail(err)
+		}
 	}
 	for _, f := range rec.Files {
 		if f == paths.Config && !*purge {

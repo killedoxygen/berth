@@ -16,6 +16,7 @@ import (
 	"github.com/killedoxygen/berth/internal/client"
 	"github.com/killedoxygen/berth/internal/job"
 	"github.com/killedoxygen/berth/internal/units"
+	"github.com/killedoxygen/berth/internal/vm"
 )
 
 var Version = "dev"
@@ -30,6 +31,8 @@ var commands []command
 
 func init() {
 	commands = []command{
+		{"vm", "manage VM images, guests, snapshots and virtual consoles", func(args []string) int { return vm.Main(append([]string{"vm"}, args...)) }},
+		{"host", "manage SSH destinations and choose capacity (--host NAME)", func(args []string) int { return vm.Main(append([]string{"host"}, args...)) }},
 		{"run", "run a command as a job with your terminal; exit status is the command's", cmdRun},
 		{"submit", "queue a command in the background; prints the job id", cmdSubmit},
 		{"wait", "wait for jobs to finish, streaming their output", cmdWait},
@@ -45,6 +48,7 @@ func init() {
 		{"doctor", "check the installation and explain how to fix problems", cmdDoctor},
 		{"config", "print the effective configuration", cmdConfig},
 		{"shims", "list shimmed tools, or explain how one invocation would be routed", cmdShims},
+		{"skills", "list, show, install or remove bundled skills in ~/.agents/skills", cmdSkills},
 		{"agents", "print instructions for AI agents (for AGENTS.md / CLAUDE.md)", cmdAgents},
 		{"mcp", "serve the Model Context Protocol on stdio (for agent hosts)", cmdMCP},
 		{"daemon", "run the daemon in the foreground", cmdDaemon},
@@ -56,7 +60,7 @@ func init() {
 func usage() {
 	fmt.Fprintf(os.Stderr, `berth: share one machine's memory, CPUs, disk and GPUs among jobs and agents.
 
-Usage: berth <command> [options]
+Usage: berth [--host NAME] <command> [options]
 
 `)
 	for _, c := range commands {
@@ -83,6 +87,9 @@ func Main(args []string) int {
 			return 2
 		}
 		return 0
+	}
+	if vm.HostFlag(args[0]) {
+		return vm.Main(args)
 	}
 	if args[0] == "--version" || args[0] == "-V" {
 		fmt.Println("berth", Version)

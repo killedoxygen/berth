@@ -18,6 +18,12 @@ jobs:
         run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
       - run: go vet ./...
       - run: go test -race ./...
+      - name: VM store, GUI and SSH routing
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-utils python3-libvirt python3-pil
+          /usr/bin/python3 -B -m unittest discover -s internal/vm/tests -v
       - name: cross-build
         if: matrix.os == 'ubuntu-latest'
         run: |
@@ -46,6 +52,8 @@ jobs:
       - name: use
         run: |
           export PATH="$HOME/.local/bin:$PATH"
+          berth skills list
+          test -s "$HOME/.agents/skills/create-vm/SKILL.md"
           berth doctor || true
           set +e
           berth run -- sh -c 'echo hello from a berth job; exit 3'
@@ -59,4 +67,5 @@ jobs:
         run: |
           export PATH="$HOME/.local/bin:$PATH"
           berth uninstall --purge
+          test ! -e "$HOME/.agents/skills/create-vm/SKILL.md"
           ! berth status 2>/dev/null
