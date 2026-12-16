@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.4.0
+
+- `berth vm` runs Windows and Linux guests through the queue on Linux x86_64
+  KVM hosts. Create a clone, boot an installer, or snapshot and restore a
+  stopped guest.
+- `berth vm image` builds, imports, captures and verifies versioned images.
+  Push and pull images over SSH.
+- `berth vm gui` controls the desktop with screenshots, mouse and keyboard
+  input. The MCP tool `berth_vm_gui` returns a PNG and frame metadata.
+- `berth host add` registers SSH destinations. Use `--host ALIAS` to choose
+  a machine or `--host auto` to place a job or VM based on available capacity.
+- `berth setup` installs five agent skills in `~/.agents/skills` by default
+  and preserves local edits. Use `--no-skills` to skip them. On an existing
+  installation, run `berth skills install` to add them.
+
+See the [VM and SSH guide](docs/vm.md) for one-time setup. The local queue
+continues to work without Python or libvirt.
+
 ## v0.3.0
 
 Multi-user (system mode) hardening, after a security review:
