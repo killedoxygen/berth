@@ -65,42 +65,48 @@ def machine_lock(machine, *, wait=True):
             yield
 
 
-def domain(conn, vm):
+def observe_domain(conn, vm):
     import libvirt
 
+    # A transient guest can disappear between any two libvirt reads, even
+    # after lookup succeeded. Only absence is benign. Identity mismatches,
+    # transport errors and permission failures must still block control.
     try:
         dom = conn.lookupByUUIDString(vm["uuid"])
-    except libvirt.libvirtError as exc:
-        if exc.get_error_code() != libvirt.VIR_ERR_NO_DOMAIN:
-            raise
-        return None
-    devices = ET.fromstring(dom.XMLDesc(0)).find("devices")
-    if (
-        dom.name() != vm["domain"]
-        or dom.isPersistent()
-        or not any(
-            src.get("file") == str(active(vm) / "disk.qcow2")
-            for src in devices.findall("disk[@device='disk']/source")
-        )
-    ):
-        raise RuntimeError("Unexpected domain or overlay. Refusing to control it")
-    return dom
-
-
-def summary(conn, vm, jobs):
-    dom = domain(conn, vm)
-    job = jobs.get(vm.get("job"), {})
-    state = "stopped"
-    if dom is not None:
-        import libvirt
-
+        devices = ET.fromstring(dom.XMLDesc(0)).find("devices")
+        if (
+            dom.name() != vm["domain"]
+            or dom.isPersistent()
+            or not any(
+                src.get("file") == str(active(vm) / "disk.qcow2")
+                for src in devices.findall("disk[@device='disk']/source")
+            )
+        ):
+            raise RuntimeError("Unexpected domain or overlay. Refusing to control it")
         state = {
             libvirt.VIR_DOMAIN_RUNNING: "running",
             libvirt.VIR_DOMAIN_PAUSED: "paused",
             libvirt.VIR_DOMAIN_SHUTDOWN: "stopping",
         }.get(dom.state()[0], "active")
-    elif job.get("state") in ("queued", "running", "starting", "stopping"):
-        state = {"queued": "queued", "stopping": "stopping"}.get(job["state"], "starting")
+        return dom, state
+    except libvirt.libvirtError as exc:
+        if exc.get_error_code() != libvirt.VIR_ERR_NO_DOMAIN:
+            raise
+        return None, "stopped"
+
+
+def domain(conn, vm):
+    return observe_domain(conn, vm)[0]
+
+
+def summary(conn, vm, jobs):
+    dom, state = observe_domain(conn, vm)
+    job = jobs.get(vm.get("job"), {})
+    if dom is None and job.get("state") in ("queued", "running", "starting", "stopping"):
+        if job["state"] == "stopping" or vm.get("last_boot") == vm["job"]:
+            state = "stopping"
+        else:
+            state = "queued" if job["state"] == "queued" else "starting"
     return dict(
         vm,
         state=state,
@@ -377,6 +383,8 @@ def worker(a):
                 xml(vm), libvirt.VIR_DOMAIN_START_AUTODESTROY | libvirt.VIR_DOMAIN_START_PAUSED
             )
             monitor = account_qemu(vm)
+            vm["last_boot"] = vm["job"]
+            save(folder(vm) / "vm.json", vm)
             dom.resume()
         print(f"Running {vm['name']} as {vm['domain']}", file=sys.stderr, flush=True)
         # Keep the owning connection alive through guest reboots. If the

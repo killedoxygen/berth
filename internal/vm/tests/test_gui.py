@@ -13,6 +13,7 @@ from unittest.mock import Mock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 try:
     import gui
+    import machines
     from PIL import Image
 except ModuleNotFoundError as e:
     if e.name not in ("PIL", "libvirt"):
@@ -117,6 +118,40 @@ class Console(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Frame changed"):
             self.control("click", "1", "2", "--if-frame", frame)
         self.dom.openGraphicsFD.assert_not_called()
+
+    def test_disappearing_guest_and_unrelated_disk(self):
+        vm = {
+            "name": "desk01",
+            "generation": "disk-0",
+            "uuid": "uuid",
+            "domain": "demo",
+            "job": "boot",
+            "last_boot": "boot",
+        }
+        conn = Mock()
+        conn.lookupByUUIDString.return_value = self.dom
+        self.dom.name.return_value = "demo"
+        self.dom.isPersistent.return_value = False
+        with patch.object(machines, "VMS", self.directory):
+            (machines.folder(vm) / "snapshots").mkdir(parents=True)
+            with self.assertRaisesRegex(RuntimeError, "Unexpected domain"):
+                machines.domain(conn, vm)
+            disk = machines.active(vm) / "disk.qcow2"
+            self.dom.XMLDesc.return_value = (
+                f'<domain><devices><disk device="disk"><source file="{disk}"/></disk></devices></domain>'
+            )
+            self.assertEqual(machines.summary(conn, vm, {})["state"], "running")
+            expired = gui.libvirt.libvirtError("exited")
+            expired.get_error_code = lambda: gui.libvirt.VIR_ERR_NO_DOMAIN
+            for method in (self.dom.XMLDesc, self.dom.isPersistent, self.dom.state):
+                method.side_effect = expired
+                self.assertEqual(machines.summary(conn, vm, {})["state"], "stopped")
+                jobs = {"boot": {"state": "running"}}
+                self.assertEqual(machines.summary(conn, vm, jobs)["state"], "stopping")
+                method.side_effect = None
+            self.dom.XMLDesc.side_effect = gui.libvirt.libvirtError("connection lost")
+            with self.assertRaises(gui.libvirt.libvirtError):
+                machines.summary(conn, vm, {})
 
     def test_inline_capture(self):
         result = self.control("shot", "--inline")
