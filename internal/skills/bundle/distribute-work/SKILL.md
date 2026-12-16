@@ -1,12 +1,10 @@
 ---
 name: distribute-work
-description: Use Berth for resource-intensive builds, tests, containers and background jobs, capacity checks or placement on registered hosts. Follow any project-specific placement and storage rules.
+description: Run heavy work through Berth, check capacity or follow a background job.
 ---
 
-Run `berth status` for current capacity and waiting reasons. Use `berth doctor` for installation problems. Run `berth skills list` to discover VM and host workflows. Host setup is a one-time operation. Avoid reconfiguring a working queue.
+Follow the project’s placement rules. Check `berth status` to see what fits and why jobs are waiting. If `BERTH_JOB_ID` is set, you’re already inside a job.
 
-Use `berth run -m 4G -c 2 --disk 2G -- COMMAND ...` for work bound to your terminal. Size the request to actual needs. Disk is a growth budget. Use `--queue-timeout 10m` to limit the time before startup and `--timeout 1h` for execution. Check `BERTH_JOB_ID` before nesting reservations.
+For work that can stop when you disconnect, try `berth run -m 4G -c 2 --disk 2G -- COMMAND`. Adjust the numbers to fit. Disk means expected growth.
 
-Use `berth submit --name LABEL --key STABLE_ID --group RESOURCE -- COMMAND ...` for durable work. Keep the returned ID. An unfinished job with that key is reused. Use `--after ID` for dependencies, `berth status ID`, `berth logs ID` and `berth wait ID` for progress, and `berth cancel ID` to stop your job. Inspect the result after disconnection before resubmitting. MCP run and submit are session-bound unless keep is true.
-
-For a registered machine, use `berth --host ALIAS status`. Placement requires the inputs and executable on the destination. A project's own fleet reservations and leases still apply. Read `berth skills show manage-berth-hosts` for automatic placement.
+Need it to keep running? Use `berth submit --key TASK_ID -- COMMAND` and save the job ID. After a disconnect, check `berth status ID` and `berth logs ID`. Reusing the key picks up an unfinished job. In MCP, set `keep: true` for work that should outlive the session.

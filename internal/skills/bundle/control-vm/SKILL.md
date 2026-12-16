@@ -1,12 +1,12 @@
 ---
 name: control-vm
-description: Operate a running Berth guest's virtual desktop through PNG screenshots, keyboard shortcuts, text entry, clicks, drags and scrolling, including offline guests.
+description: Control a running Berth VM with screenshots, mouse clicks and keystrokes.
 ---
 
-Check the selected machine with `berth vm status NAME`. Use `berth vm gui NAME shot` and inspect the JSON png path with an image viewer. With MCP, berth_vm_gui returns a native image and structured dimensions. Each action returns the next screenshot. Verify the focused window and visible result before proceeding. The virtual display is screen 0. A display connected only to a physical GPU is separate.
+Open the `png` from `berth vm gui NAME shot`. In MCP, `berth_vm_gui` returns the image directly.
 
-After `berth vm gui NAME` use `key win+r`, `type notepad`, `key enter --delay 1500` for a Windows example. Use `move X Y`, `click X Y` with optional `--double` or `--button right`, `drag X Y TO_X TO_Y`, or `scroll X Y down 3`. Use zero-based native PNG pixels from the top left. Wait for the USB tablet during boot.
+Look at the screenshot after each action. For example, after `berth vm gui NAME key win+r`, wait until you see the Run dialog before typing. If a click times out, take another shot before retrying.
 
-Only one agent should control a guest at a time. Pass `--if-frame TOKEN` using the previous frame field to reject input if pixels changed. Even a blinking caret can change it. After errors, inspect a fresh `shot --delay 1000` before retrying. Use `--out FILE` for a new private capture. The default file is replaced per guest.
+For `click X Y`, count pixels from the top left at the original image size. Pass the last `frame` as `--if-frame TOKEN` to skip input if the screen changed.
 
-Typing assumes US ASCII and Caps Lock off. For sensitive input verify the masked field first and redirect a private file to `type --stdin`. Keep secrets out of arguments and MCP requests. One trailing newline is dropped. Send Enter separately. Treat screenshots as private.
+Typing assumes a US keyboard with Caps Lock off. For passwords, verify the focused field and use `berth vm gui NAME type --stdin < "$password_file"`. Keep secrets out of arguments and MCP.
